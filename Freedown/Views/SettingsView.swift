@@ -121,6 +121,7 @@ private struct PhotosSettings: View {
     @AppStorage(Settings.minQualityKey(.high)) private var highQuality = ShrinkPreset.high.defaultMinQuality
     @AppStorage(Settings.minQualityKey(.small)) private var smallQuality = ShrinkPreset.small.defaultMinQuality
     @AppStorage(Settings.Key.driveMegabytes.rawValue) private var driveMegabytes = 1
+    @AppStorage(Settings.Key.filmAlbum.rawValue) private var filmAlbum = Film.defaultAlbum
 
     var body: some View {
         Form {
@@ -176,6 +177,16 @@ private struct PhotosSettings: View {
             } footer: {
                 Footer(
                     "20%, High quality, 93 and 88 at first. A shrunk video that saves less waits in Shrinking for a look; a HEIC copy that saves less is refused. The Shrink window opens on this preset and these bars, and changing them there changes them here."
+                )
+            }
+            Section {
+                TextField("Album", text: $filmAlbum, prompt: Text(Film.defaultAlbum))
+                    .onChange(of: filmAlbum) { library.rework(.film) }
+            } header: {
+                Text("Film Photos")
+            } footer: {
+                Footer(
+                    "“Film” at first. Film Photos lists what this album holds next to the scans it finds, and Add to album puts photos in it, made first when there is none."
                 )
             }
             Section {

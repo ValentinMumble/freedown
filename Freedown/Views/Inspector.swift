@@ -68,6 +68,11 @@ struct ItemMenu: View {
         if items.contains(where: Replacement.convertToHEIC.applies) {
             Button("Convert to HEIC…") { actions.replace(items, .convertToHEIC) }
         }
+        // Film the scans miss, like an instant photo or a print photographed with a phone, goes in by hand
+        let photos = items.filter { $0.kind == .photo && !library.filmAlbumIds.contains($0.id) }
+        if !photos.isEmpty {
+            Button("Add to “\(Film.albumName)”") { Task { await library.addToFilmAlbum(photos) } }
+        }
         Divider()
         Button(items.count == 1 ? "Delete…" : "Delete \(items.count) Items…", role: .destructive) {
             actions.delete(items)

@@ -22,6 +22,7 @@ enum Settings {
         case driveMegabytes = "DriveMegabytes"
         case notifications = "Notifications"
         case lastDestination = "LastDestination"
+        case filmAlbum = "FilmAlbum"
     }
 
     /// The Open On choice that reopens the page used last

@@ -3,7 +3,7 @@ import Foundation
 /// The entries of the sidebar: each one a view of the library with its own filter and explanation.
 enum Destination: String, CaseIterable, Identifiable, Hashable {
     case cleanup, largeFiles, videos, photos, similar, accidental, live, lifeless, hiddenMotion, edited, rotated, jpeg, screenshots,
-        shrinking, drive, halfFrame, favorites
+        shrinking, drive, film, halfFrame, favorites
 
     /// What the main area shows for a destination
     enum Page { case grid, groups, shrinking, files, cleanup, largeFiles, halfFrame }
@@ -18,7 +18,7 @@ enum Destination: String, CaseIterable, Identifiable, Hashable {
         case .similar, .accidental, .live, .lifeless, .hiddenMotion, .edited, .rotated, .jpeg, .screenshots, .shrinking, .drive:
             "Free up space"
         case .cleanup, .largeFiles: "This Mac"
-        case .halfFrame: "Film"
+        case .film, .halfFrame: "Film"
         case .favorites: "Browse"
         }
     }
@@ -52,6 +52,7 @@ enum Destination: String, CaseIterable, Identifiable, Hashable {
         case .drive: "iCloud Drive"
         case .cleanup: "Clean Up"
         case .largeFiles: "Large Files"
+        case .film: "Film Photos"
         case .halfFrame: "Half-Frame Scans"
         case .favorites: "Favorites"
         case .edited: "Edited"
@@ -74,6 +75,7 @@ enum Destination: String, CaseIterable, Identifiable, Hashable {
         case .drive: "icloud"
         case .cleanup: "internaldrive"
         case .largeFiles: "scalemass"
+        case .film: "film"
         case .halfFrame: "rectangle.split.2x1"
         case .favorites: "heart"
         case .edited: "slider.horizontal.3"
@@ -99,6 +101,8 @@ enum Destination: String, CaseIterable, Identifiable, Hashable {
         case .shrinking:
             "Videos being shrunk, one at a time, and the results. Copies go into Photos with the same date, place, favorite and albums. Once you have checked a copy, delete the originals here: that is what frees the space. A copy refused for its quality waits here too: compare it with the original and save it anyway if it looks fine."
         case .favorites: "Favorite photos and videos."
+        case .film:
+            "Photos shot on film: scans from a lab or a film scanner, found by the scanner each file names in its details (Fujifilm Frontier, Noritsu and others, read from Photos with Full Disk Access) and by the names labs give their files, plus everything in your “\(Film.albumName)” album (Settings names it). Add them to the album in one click. An instant photo or a print photographed with a phone carries the phone's details, so add those by hand: right-click, Add to “\(Film.albumName)”."
         case .halfFrame:
             "Scans of half-frame film: the lab puts two shots side by side on one picture, with a dark strip between them. Check each cut, turn the halves you shot holding the camera sideways, then Split: each scan becomes two photos with its date, place, favorite and albums, and the scan goes to Recently Deleted."
         case .cleanup:
@@ -145,6 +149,7 @@ enum Destination: String, CaseIterable, Identifiable, Hashable {
         case .live: item.live
         case .lifeless: item.live && context.lifeless.contains(item.id)
         case .accidental: context.accidental.contains(item.id)
+        case .film: context.film.contains(item.id)
         case .hiddenMotion: item.hiddenMotion
         case .jpeg: Replacement.convertToHEIC.applies(to: item)
         }
@@ -157,6 +162,8 @@ struct ListContext {
     var lifeless: Set<String> = []
     /// Photos that look taken by mistake (see Accidental)
     var accidental: Set<String> = []
+    /// Photos shot on film (see Film)
+    var film: Set<String> = []
 }
 
 enum Sort: String, CaseIterable, Identifiable {

@@ -19,6 +19,9 @@ struct ContentView: View {
     @State private var arrow: Arrow?
     @AppStorage(Settings.Key.videosNotShrunkOnly.rawValue) private var notShrunkOnly = false
     @AppStorage(Settings.Key.thumbnailSize.rawValue) private var thumbnailSize = GridView.defaultCardWidth
+    @AppStorage(Settings.Key.filmAlbum.rawValue) private var filmAlbum = Film.defaultAlbum
+    /// Film Photos shows only those not in the film album yet
+    @State private var notInFilmAlbumOnly = false
 
     private var current: Destination { destination ?? .cleanup }
 
@@ -33,6 +36,7 @@ struct ContentView: View {
     private func listed(_ item: Item, _ context: ListContext) -> Bool {
         current.includes(item, in: context)
             && (current != .videos || !notShrunkOnly || library.shrinkUntried(item))
+            && (current != .film || !notInFilmAlbumOnly || !library.filmAlbumIds.contains(item.id))
     }
 
     private var shown: [Item] {
@@ -309,6 +313,25 @@ struct ContentView: View {
                 .help(jpegs == 0 ? "Select JPEG photos" : "Save the selected photos as HEIC, checked against their JPEG")
             }
         }
+        if current == .film {
+            // The selection, or every film photo shown when nothing is selected
+            let missing = (selected.isEmpty ? shown : selected).filter { !library.filmAlbumIds.contains($0.id) }
+            let album = Film.albumName
+            ToolbarItem {
+                Button {
+                    Task { await library.addToFilmAlbum(missing) }
+                } label: {
+                    Label(missing.isEmpty ? "All in “\(album)”" : "Add \(missing.count) to “\(album)”", systemImage: "rectangle.stack.badge.plus")
+                        .labelStyle(.titleAndIcon)
+                }
+                .prominent(when: !missing.isEmpty)
+                .disabled(missing.isEmpty)
+                .help(
+                    selected.isEmpty
+                        ? "Add every film photo shown that is not in the album yet, made first when there is none"
+                        : "Add the selected photos to the album")
+            }
+        }
         if current == .videos || (videos > 0 && current != .live && current != .edited && current != .rotated) {
             ToolbarItem {
                 Button {
@@ -348,6 +371,12 @@ struct ContentView: View {
                         Text("Not Shrunk Yet").tag(true)
                     }
                     .help("Not Shrunk Yet hides shrunk copies, originals that have one, videos tried before and slow-motion videos")
+                }
+                if current == .film {
+                    Picker("Show", selection: $notInFilmAlbumOnly) {
+                        Text("All Film Photos").tag(false)
+                        Text("Not in “\(Film.albumName)” Yet").tag(true)
+                    }
                 }
                 Button("Select All", systemImage: "checkmark.circle") { selection = Set(shown.map(\.id)) }
                     .help("Select every item shown (Cmd-A)")

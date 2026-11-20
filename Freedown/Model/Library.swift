@@ -51,7 +51,7 @@ final class Library {
     @ObservationIgnored private var pendingReload: Task<Void, Never>?
 
     /// What the destinations need besides the item itself
-    var listContext: ListContext { ListContext(lifeless: analysis.lifeless ?? [], accidental: analysis.accidental ?? []) }
+    var listContext: ListContext { ListContext(lifeless: analysis.lifeless ?? [], accidental: analysis.accidental ?? [], film: film) }
 
     func start() async {
         let status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
@@ -104,6 +104,7 @@ final class Library {
         tallies = LibraryScan.tallies(loaded, in: listContext)
         state = .ready
         duplicateGroups = await Task.detached { LibraryScan.duplicateGroups(loaded) }.value
+        await findFilm()
         let total = loaded.reduce(0) { $0 + $1.size }
         log.notice(
             "Loaded \(loaded.count) items, \(Format.bytes(total)), \(self.duplicateGroups.count) duplicate groups, in \(Date.now.timeIntervalSince(started), format: .fixed(precision: 1))s"
@@ -222,7 +223,7 @@ final class Library {
     }
 
     /// What a change in Settings affects
-    enum Rework { case cleanup, drive, analysis }
+    enum Rework { case cleanup, drive, analysis, film }
     @ObservationIgnored private var pendingRework: [Rework: Task<Void, Never>] = [:]
 
     /// Works out again what a change in Settings affects, a second after the last change: a stepper clicked
@@ -236,6 +237,7 @@ final class Library {
             case .cleanup: if cleanupItems != nil { await scanCleanup() }
             case .drive: if driveFiles != nil { await scanDrive() }
             case .analysis: await analysis.refresh(items)
+            case .film: await findFilm()
             }
         }
     }
@@ -333,6 +335,42 @@ final class Library {
         }
         // Read with it, so emptying Recently Deleted in Photos shows when coming back
         recentlyDeleted = await Task.detached { RecentlyDeleted.read() }.value
+    }
+
+    // MARK: Film
+
+    /// Film photos (see Film): scans found by their scanner or file name, plus what the film album holds
+    private(set) var film: Set<String> = []
+    /// What the film album holds, to tell the film photos not in it yet
+    private(set) var filmAlbumIds: Set<String> = []
+
+    /// One look at Photos' database and at the album, after each reload
+    func findFilm() async {
+        let loaded = items
+        let album = Film.albumName
+        let (found, inAlbum) = await Task.detached(priority: .userInitiated) {
+            let inAlbum = Film.members(ofAlbum: album)
+            return (Film.find(loaded, scanned: Film.scannedUUIDs()).union(inAlbum), inAlbum)
+        }.value
+        guard found != film || inAlbum != filmAlbumIds else { return }
+        film = found
+        filmAlbumIds = inAlbum
+        tallies = LibraryScan.tallies(items, in: listContext)
+    }
+
+    /// Adds the photos not in the film album yet to it, made first when there is none. They then show in Film
+    /// Photos, a photo added by hand included.
+    func addToFilmAlbum(_ chosen: [Item]) async {
+        let missing = chosen.filter { !filmAlbumIds.contains($0.id) }
+        guard !missing.isEmpty else { return }
+        do {
+            try await Film.add(missing.map(\.asset), toAlbum: Film.albumName)
+            filmAlbumIds.formUnion(missing.map(\.id))
+            film.formUnion(missing.map(\.id))
+            tallies = LibraryScan.tallies(items, in: listContext)
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
 
     // MARK: Shrinking

@@ -39,6 +39,7 @@ Freedown counts every file iCloud stores for an item, so the sizes it shows add 
 | iCloud Drive | files in iCloud Drive and in apps' iCloud folders from 1 MB (set in Settings), biggest first, to move to the Trash or show in Finder |
 | Clean Up | the page it opens on (Settings can change that), under a bar of the Mac's used and free space: disk space on this Mac: the Trash, Docker leftovers, caches that tools and apps fill again, app update downloads, browser caches and apps not opened for 60 days; right-click an app to keep it for good |
 | Large Files | files and apps in the home folder from 500 MB, biggest first, to move to the Trash or show in Finder; right-click one to skip it or its folder from then on |
+| Film Photos | scans from a lab or film scanner, found by the scanner in each file's details (Frontier, Noritsu and others) and by lab file names, plus what your film album holds; one click adds them to that album |
 | Half-Frame Scans | lab scans of half-frame film, two shots per picture: check the cut, turn each half, and split them into two photos |
 | Shrinking | re-encodes the videos you pick in Videos to a smaller file, keeping a copy only when it looks the same |
 | Favorites | what the name says |
@@ -64,7 +65,7 @@ space rose as soon as items were deleted. So emptying Recently Deleted frees no 
 notifications, how long before an app counts as unused and which apps to keep, the smallest large file and
 what to skip, how close similar shots must be in time and look, how many photos Probably Accidental suggests,
 the smallest saving for a shrunk video or HEIC copy, the shrink preset and quality bars, the smallest iCloud
-Drive file, and the data Freedown keeps (its size, forgetting the analyses, clearing the saved-space history).
+Drive file, the film album's name, and the data Freedown keeps (its size, forgetting the analyses, clearing the saved-space history).
 A change that needs a new scan starts it a second after the last change.
 
 Drag photos onto another one to give them its date and time, a second after it. Changing dates: move a set so the earliest gets a date and the others keep their spacing, set an exact
@@ -204,6 +205,7 @@ libvmaf. Everything else works without it.
 | `Freedown/Model/ICloudStorage.swift`, `RecentlyDeleted.swift` | iCloud storage by app, Recently Deleted |
 | `Freedown/Model/ICloudDrive.swift` | the biggest files in iCloud Drive |
 | `Freedown/Model/HalfFrame.swift` | finding and splitting half-frame scans |
+| `Freedown/Model/Film.swift` | finding film scans and filling the film album |
 | `Freedown/Model/Cleanup.swift`, `Finder.swift` | disk space on this Mac that can go, and asking Finder to trash |
 | `Freedown/Model/Savings.swift` | the space Freedown freed and iCloud's free space, kept across launches |
 | `Freedown/Model/Settings.swift`, `Freedown/Views/SettingsView.swift` | the settings' names, the app's folders and the Settings window |
