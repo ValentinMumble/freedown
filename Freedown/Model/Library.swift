@@ -264,12 +264,14 @@ final class Library {
             switch item.action {
             case .emptyTrash: addSaving(.deletedOnMac, item.count, freed)
             case .emptyFolders, .command: addSaving(item.refills ? .clearedCaches : .deletedOnMac, item.count, freed)
-            case .moveToTrash, .none: break
+            case .moveToTrash, .trashWorktree, .none: break
             }
         }
         if let problem { return freed > 0 ? "Freed \(Format.bytes(freed)), then: \(problem)" : problem }
-        if case .moveToTrash = item.action { return "In the Trash" }
-        return "Freed \(Format.bytes(freed))"
+        switch item.action {
+        case .moveToTrash, .trashWorktree: return "In the Trash"
+        default: return "Freed \(Format.bytes(freed))"
+        }
     }
 
     // MARK: iCloud Drive

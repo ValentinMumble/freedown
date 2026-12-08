@@ -45,7 +45,11 @@ struct Sidebar: View {
         }
         if entry == .cleanup {
             guard let items = library.cleanupItems else { return "" }
-            return Format.bytes(items.filter(\.cleanable).reduce(0) { $0 + $1.size })
+            return Format.bytes(items.filter { $0.cleanable && $0.group != .apps }.reduce(0) { $0 + $1.size })
+        }
+        if entry == .unusedApps {
+            guard let apps = library.cleanupItems?.filter({ $0.group == .apps }) else { return "" }
+            return "\(apps.count.formatted()) · \(Format.bytes(apps.reduce(0) { $0 + $1.size }))"
         }
         if entry == .largeFiles {
             guard library.largeFilesProgress == nil, let all = library.largeFiles else { return "" }

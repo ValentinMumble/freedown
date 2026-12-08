@@ -37,7 +37,8 @@ Freedown counts every file iCloud stores for an item, so the sizes it shows add 
 | JPEG Photos | **Convert to HEIC**: lightly compressed JPEGs are saved again as HEIC, and the copy replaces the JPEG only when it is smaller and looks the same |
 | Screenshots | rarely worth keeping for long |
 | iCloud Drive | files in iCloud Drive and in apps' iCloud folders from 1 MB (set in Settings), biggest first, to move to the Trash or show in Finder |
-| Clean Up | the page it opens on (Settings can change that), under a bar of the Mac's used and free space: disk space on this Mac: the Trash, Docker leftovers, caches that tools and apps fill again, app update downloads, browser caches and apps not opened for 60 days; right-click an app to keep it for good |
+| Clean Up | the page it opens on (Settings can change that), under a bar of the Mac's used and free space: disk space on this Mac: the Trash, Docker leftovers, caches that tools and apps fill again, app update downloads, browser caches, iOS simulators, git worktrees whose pull request is merged or closed, and the node_modules of projects untouched for 60 days |
+| Unused Apps | apps not opened for 60 days, biggest first, to move to the Trash; right-click an app to keep it for good |
 | Large Files | files and apps in the home folder from 500 MB, biggest first, to move to the Trash or show in Finder; right-click one to skip it or its folder from then on |
 | Film Photos | scans from a lab or film scanner, found by the scanner in each file's details (Frontier, Noritsu and others) and by lab file names, plus what your film album holds; one click adds them to that album |
 | Half-Frame Scans | lab scans of half-frame film, two shots per picture: check the cut, turn each half, and split them into two photos |
@@ -165,10 +166,16 @@ libvmaf. Everything else works without it.
 - **Clean Up** measures what the disk really holds (allocated blocks, or what `docker system df` says it can
   reclaim), and measures again after cleaning, so the freed figure is real. Caches are emptied but their
   folders kept, for tools and apps to fill again; Docker and Homebrew clean with their own commands; a
-  browser's cache waits until it is quit. An app counts as unused when neither Spotlight nor a write to its own
-  data (settings, saved windows, its folders) shows use for 60 days, and apps with a program running in the
-  background (Karabiner, extensions) are left out. Apps go to the Trash, through Finder when an administrator
-  installed them. Docker's unused volumes are named before they go, since their data is deleted for good. A bar on top splits what can be freed by group, and every line has a bar on the same scale.
+  browser's cache waits until it is quit. Docker's unused volumes are named before they go, since their data is
+  deleted for good. iOS simulator runtimes are deleted with Xcode's `simctl`. A git worktree (in `~/dev` and the
+  other usual code folders) is offered only when nothing in it is uncommitted and its pull request is merged or
+  closed (read with `gh`), or its own commits are already in `main`; its folder goes to the Trash and git
+  forgets it, the branch stays. A project's `node_modules` is offered when neither the project nor its git
+  repository changed for 60 days. A bar on top splits what can be freed by group, and every line has a bar on
+  the same scale.
+- **Unused Apps**: an app counts as unused when neither Spotlight nor a write to its own data (settings, saved
+  windows, its folders) shows use for 60 days, and apps with a program running in the background (Karabiner,
+  extensions) are left out. Apps go to the Trash, through Finder when an administrator installed them.
 - **Large Files** looks through the home folder for files and apps of 500 MB or more (or the size set in Settings) the first time it opens
   (about a minute), counting what the disk holds rather than the length a file claims (disk images are mostly
   empty), and leaving out what Clean Up, iCloud Drive and Photos cover, node_modules, git data and other apps'
@@ -206,7 +213,7 @@ libvmaf. Everything else works without it.
 | `Freedown/Model/ICloudDrive.swift` | the biggest files in iCloud Drive |
 | `Freedown/Model/HalfFrame.swift` | finding and splitting half-frame scans |
 | `Freedown/Model/Film.swift` | finding film scans and filling the film album |
-| `Freedown/Model/Cleanup.swift`, `Finder.swift` | disk space on this Mac that can go, and asking Finder to trash |
+| `Freedown/Model/Cleanup.swift`, `DevCleanup.swift`, `Finder.swift` | disk space on this Mac that can go (developer leftovers in their own file), and asking Finder to trash |
 | `Freedown/Model/Savings.swift` | the space Freedown freed and iCloud's free space, kept across launches |
 | `Freedown/Model/Settings.swift`, `Freedown/Views/SettingsView.swift` | the settings' names, the app's folders and the Settings window |
 | `Freedown/Model/DateChange.swift` | date changes and reading dates from file names |

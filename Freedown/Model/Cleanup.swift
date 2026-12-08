@@ -6,13 +6,16 @@ import Foundation
 /// or what Docker says it can reclaim), read when the list is made and again after cleaning.
 struct CleanupItem: Identifiable, Sendable {
     enum Group: String, CaseIterable, Sendable {
-        case trash, docker, developer, updates, browsers, apps, other, files
+        // The Clean Up bar shows every group but the last two, one palette color each
+        case trash, docker, developer, simulators, projects, updates, browsers, other, apps, files
 
         var title: String {
             switch self {
             case .trash: "Trash"
             case .docker: "Docker"
             case .developer: "Developer caches"
+            case .simulators: "iOS simulators"
+            case .projects: "Developer projects"
             case .updates: "App update downloads"
             case .browsers: "Browser caches"
             case .apps: "Apps not opened for \(Cleanup.unusedDays) days"
@@ -30,6 +33,8 @@ struct CleanupItem: Identifiable, Sendable {
         case emptyTrash
         /// An app or a file, through Finder when macOS refuses
         case moveToTrash(URL)
+        /// A git worktree's folder to the Trash, then git forgets it
+        case trashWorktree(URL, repository: URL)
         /// Only shown: its own app cleans it
         case none
     }
@@ -55,7 +60,7 @@ struct CleanupItem: Identifiable, Sendable {
         switch group {
         case .developer, .updates, .browsers, .other: true
         case .docker: id == "docker-build" || id == "docker-images"
-        case .trash, .apps, .files: false
+        case .trash, .apps, .files, .simulators, .projects: false
         }
     }
 
@@ -122,7 +127,7 @@ enum Cleanup {
     /// Smaller items are not worth a line
     static let minSize: Int64 = 1 << 20
 
-    private static let home = FileManager.default.homeDirectoryForCurrentUser
+    static let home = FileManager.default.homeDirectoryForCurrentUser
     private static let caches = home.appending(path: "Library/Caches")
 
     /// Everything worth listing, biggest first in each group. `running` holds the bundle ids of open apps, `kept`
@@ -135,6 +140,11 @@ enum Cleanup {
         items += updates()
         items += browsers(running: running)
         items += apps(running: running, kept: kept, unusedDays: unusedDays)
+        items += simulators()
+        let worktrees = finishedWorktrees()
+        items += worktrees
+        // A worktree's node_modules goes with it
+        items += oldNodeModules(unusedDays: unusedDays, skipped: worktrees.compactMap(\.reveal?.path))
         items += other(running: running, photosTrash: photosTrash, listed: items)
         return items.filter { $0.size >= minSize || $0.group == .trash }
     }
@@ -144,9 +154,15 @@ enum Cleanup {
         switch item.action {
         case .emptyFolders(let folders): folders.reduce(0) { $0 + allocated($1) }
         case .emptyTrash: allocated(home.appending(path: ".Trash"))
-        case .moveToTrash(let target): FileManager.default.fileExists(atPath: target.path) ? allocated(target) : 0
+        case .moveToTrash(let target), .trashWorktree(let target, _): FileManager.default.fileExists(atPath: target.path) ? allocated(target) : 0
         case .command:
-            if item.group == .docker { dockerReclaimable()[item.id] ?? 0 } else { item.reveal.map(allocated) ?? 0 }
+            if item.group == .docker {
+                dockerReclaimable()[item.id] ?? 0
+            } else if item.group == .simulators {
+                simulatorSize(String(item.id.dropFirst("sim-".count)))
+            } else {
+                item.reveal.map(allocated) ?? 0
+            }
         case .none: item.size
         }
     }
@@ -173,6 +189,12 @@ enum Cleanup {
                 // Apps installed by an administrator or the App Store: Finder asks for the password
                 return Finder.trash(target)
             }
+        case .trashWorktree(let target, let repository):
+            if (try? FileManager.default.trashItem(at: target, resultingItemURL: nil)) == nil, let problem = Finder.trash(target) {
+                return problem
+            }
+            // The folder is gone, so git drops it from its list; nothing else in the repository changes
+            return git().flatMap { run($0, ["-C", repository.path, "worktree", "prune"]).problem }
         case .none:
             return nil
         }
@@ -504,11 +526,11 @@ enum Cleanup {
         return 0
     }
 
-    private static func tool(_ name: String, in folders: [String]) -> String? {
+    static func tool(_ name: String, in folders: [String]) -> String? {
         folders.map { "\($0)/\(name)" }.first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
-    private static func run(_ tool: String, _ arguments: [String]) -> (output: String, problem: String?) {
+    static func run(_ tool: String, _ arguments: [String]) -> (output: String, problem: String?) {
         let process = Process()
         process.executableURL = URL(filePath: tool)
         process.arguments = arguments

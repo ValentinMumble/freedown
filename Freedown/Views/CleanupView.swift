@@ -1,11 +1,13 @@
 import SwiftUI
 
 /// Disk space on this Mac that can go: a bar of what each group would free, then one line per thing, with what
-/// cleaning it does, a bar of its size and one button. With `largeFiles`, the files in the home folder from the
-/// size set in Settings instead, from the last search (kept across launches) or looked for when the page first
-/// opens.
+/// cleaning it does, a bar of its size and one button. The same lines serve Large Files (the files in the home folder
+/// from the size set in Settings, from the last search, kept across launches) and Unused Apps (the apps Clean Up's
+/// measure finds not opened for a while).
 struct CleanupView: View {
-    var largeFiles = false
+    enum Mode { case cleanup, largeFiles, apps }
+
+    var mode = Mode.cleanup
     @Environment(Library.self) private var library
     @State private var confirming: CleanupItem?
     @State private var working: Set<String> = []
@@ -17,26 +19,32 @@ struct CleanupView: View {
     private var minimum: Int64 { Int64(max(1, largeFileMegabytes)) << 20 }
 
     private var items: [CleanupItem] {
-        guard largeFiles else { return library.cleanupItems ?? [] }
+        switch mode {
+        case .cleanup: (library.cleanupItems ?? []).filter { $0.group != .apps }
+        case .apps: (library.cleanupItems ?? []).filter { $0.group == .apps }
         // A file just cleaned keeps its line, to say what happened
-        return (library.largeFiles ?? []).filter { $0.size >= minimum || results[$0.id] != nil }
+        case .largeFiles: (library.largeFiles ?? []).filter { $0.size >= minimum || results[$0.id] != nil }
+        }
     }
 
     var body: some View {
         ScrollViewReader { proxy in
             VStack(alignment: .leading, spacing: 10) {
-                if largeFiles {
-                    largeFilesPage
-                } else if library.cleanupItems != nil {
-                    overview(proxy).padding(.horizontal, 16)
-                    list
-                } else {
-                    ProgressView("Measuring the Trash, Docker, caches and apps…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                switch mode {
+                case .largeFiles: largeFilesPage
+                case .apps: appsPage
+                case .cleanup:
+                    if library.cleanupItems != nil {
+                        overview(proxy).padding(.horizontal, 16)
+                        list
+                    } else {
+                        ProgressView("Measuring the Trash, Docker, caches and projects…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
                 }
             }
         }
         .task {
-            if largeFiles {
+            if mode == .largeFiles {
                 if library.largeFiles == nil && library.largeFilesProgress == nil { await library.findLargeFiles() }
             } else if library.cleanupItems == nil {
                 await measure()
@@ -120,7 +128,7 @@ struct CleanupView: View {
         // Every row's bar shares one scale, so bars compare across groups
         let largest = max(items.map(\.size).max() ?? 1, 1)
         return List {
-            if largeFiles {
+            if mode != .cleanup {
                 ForEach(items) { row($0, largest: largest) }
             } else {
                 ForEach(CleanupItem.Group.allCases, id: \.self) { group in
@@ -139,6 +147,40 @@ struct CleanupView: View {
                     }
                 }
             }
+        }
+    }
+
+    // MARK: Unused apps
+
+    @ViewBuilder
+    private var appsPage: some View {
+        if library.cleanupItems != nil {
+            let apps = items
+            HStack(alignment: .firstTextBaseline) {
+                Text("\(Format.count(apps.count, "app")), \(Format.bytes(apps.reduce(0) { $0 + $1.size }))").font(.title3.weight(.semibold))
+                Text(library.disk.map { "\(Format.bytes($0.free)) free now" } ?? "").foregroundStyle(.secondary)
+                Spacer()
+                Button("Measure Again", systemImage: "arrow.clockwise") { Task { await measure() } }
+                    .disabled(!working.isEmpty)
+            }
+            .padding(.horizontal, 16)
+            HStack(spacing: 4) {
+                Text("Not opened for \(Cleanup.unusedDays) days")
+                SettingsLink { Text("Change…") }.buttonStyle(.link)
+            }
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 16)
+            if apps.isEmpty {
+                ContentUnavailableView(
+                    "No unused app", systemImage: "app.dashed",
+                    description: Text(
+                        "Every app was opened in the last \(Cleanup.unusedDays) days, works in the background, or is kept for good."))
+            } else {
+                list
+            }
+        } else {
+            ProgressView("Looking at your apps…").frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -247,7 +289,8 @@ struct CleanupView: View {
     private func buttonTitle(_ item: CleanupItem) -> String {
         switch item.action {
         case .emptyTrash: "Empty Trash…"
-        case .moveToTrash: "Move to Trash…"
+        case .moveToTrash, .trashWorktree: "Move to Trash…"
+        case .command where item.group == .simulators: "Delete…"
         default: "Clean…"
         }
     }
@@ -256,6 +299,8 @@ struct CleanupView: View {
         switch item.action {
         case .emptyTrash: "Empty the Trash (\(Format.bytes(item.size)))? This can't be undone."
         case .moveToTrash: "Move \(item.name) (\(Format.bytes(item.size))) to the Trash?"
+        case .trashWorktree: "Move the \(item.name) worktree (\(Format.bytes(item.size))) to the Trash?"
+        case .command where item.group == .simulators: "Delete the \(item.name) (\(Format.bytes(item.size)))?"
         default: "Clean \(item.name) (\(Format.bytes(item.size)))?"
         }
     }

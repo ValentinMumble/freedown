@@ -64,9 +64,11 @@ private struct MacSettings: View {
                     RemovableRow(text: Self.appName(bundle), help: bundle) { library.unkeepApp(bundle) }
                 }
             } header: {
-                Text("Clean Up")
+                Text("Unused Apps")
             } footer: {
-                Footer("60 days at first. Right-click an app in Clean Up to keep it: it is never offered again. Remove it here to see it again.")
+                Footer(
+                    "60 days at first, also the age at which Clean Up offers a project's node_modules. Right-click an app in Unused Apps to keep it: it is never offered again. Remove it here to see it again."
+                )
             }
             Section {
                 NumberSetting(title: "Smallest large file", value: $largeFileMegabytes, range: 50...102_400, step: 100, unit: "MB")

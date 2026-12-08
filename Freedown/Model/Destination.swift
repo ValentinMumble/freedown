@@ -2,11 +2,11 @@ import Foundation
 
 /// The entries of the sidebar: each one a view of the library with its own filter and explanation.
 enum Destination: String, CaseIterable, Identifiable, Hashable {
-    case cleanup, largeFiles, videos, photos, similar, accidental, live, lifeless, hiddenMotion, edited, rotated, jpeg, screenshots,
+    case cleanup, largeFiles, unusedApps, videos, photos, similar, accidental, live, lifeless, hiddenMotion, edited, rotated, jpeg, screenshots,
         shrinking, drive, film, halfFrame, favorites
 
     /// What the main area shows for a destination
-    enum Page { case grid, groups, shrinking, files, cleanup, largeFiles, halfFrame }
+    enum Page { case grid, groups, shrinking, files, cleanup, largeFiles, unusedApps, halfFrame }
 
     var id: String { rawValue }
 
@@ -17,7 +17,7 @@ enum Destination: String, CaseIterable, Identifiable, Hashable {
         case .videos, .photos: "Library"
         case .similar, .accidental, .live, .lifeless, .hiddenMotion, .edited, .rotated, .jpeg, .screenshots, .shrinking, .drive:
             "Free up space"
-        case .cleanup, .largeFiles: "This Mac"
+        case .cleanup, .largeFiles, .unusedApps: "This Mac"
         case .film, .halfFrame: "Film"
         case .favorites: "Browse"
         }
@@ -36,6 +36,7 @@ enum Destination: String, CaseIterable, Identifiable, Hashable {
         case .drive: .files
         case .cleanup: .cleanup
         case .largeFiles: .largeFiles
+        case .unusedApps: .unusedApps
         case .halfFrame: .halfFrame
         default: .grid
         }
@@ -52,6 +53,7 @@ enum Destination: String, CaseIterable, Identifiable, Hashable {
         case .drive: "iCloud Drive"
         case .cleanup: "Clean Up"
         case .largeFiles: "Large Files"
+        case .unusedApps: "Unused Apps"
         case .film: "Film Photos"
         case .halfFrame: "Half-Frame Scans"
         case .favorites: "Favorites"
@@ -75,6 +77,7 @@ enum Destination: String, CaseIterable, Identifiable, Hashable {
         case .drive: "icloud"
         case .cleanup: "internaldrive"
         case .largeFiles: "scalemass"
+        case .unusedApps: "app.dashed"
         case .film: "film"
         case .halfFrame: "rectangle.split.2x1"
         case .favorites: "heart"
@@ -106,7 +109,9 @@ enum Destination: String, CaseIterable, Identifiable, Hashable {
         case .halfFrame:
             "Scans of half-frame film: the lab puts two shots side by side on one picture, with a dark strip between them. Check each cut, turn the halves you shot holding the camera sideways, then Split: each scan becomes two photos with its date, place, favorite and albums, and the scan goes to Recently Deleted."
         case .cleanup:
-            "Disk space on this Mac: the Trash, Docker leftovers, caches that tools and apps fill again on their own, and apps not opened for a while. Each size is measured on the disk, and measured again after cleaning. Right-click an app to keep it for good. Nothing here touches your photos or iCloud."
+            "Disk space on this Mac: the Trash, Docker leftovers, caches that tools and apps fill again on their own, iOS simulators, and developer projects done with: git worktrees whose pull request is merged or closed, and the node_modules of projects untouched for \(Cleanup.unusedDays) days. Each size is measured on the disk, and measured again after cleaning. Nothing here touches your photos or iCloud."
+        case .unusedApps:
+            "Apps not opened for \(Cleanup.unusedDays) days (Settings changes it), biggest first. Last use comes from Spotlight and from the app writing its own settings or data. Apps working in the background, through a helper or an extension, are left out, and so are uninstallers. Move to Trash keeps the app's settings in your Library; right-click an app to keep it for good."
         case .largeFiles:
             "The biggest files and apps in your home folder, measured by what they hold on the disk, from the size set in Settings (500 MB at first). It reads every folder, so it takes a minute or two. Right-click a file to skip it, or its folder, from then on. What Clean Up, iCloud Drive and Photos already cover is left out. Move to Trash puts a file in the Trash: it frees the space once the Trash is emptied."
         case .drive:
@@ -141,7 +146,7 @@ enum Destination: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .videos: item.kind == .video
         case .photos: item.kind == .photo
-        case .similar, .shrinking, .drive, .cleanup, .largeFiles, .halfFrame: false
+        case .similar, .shrinking, .drive, .cleanup, .largeFiles, .unusedApps, .halfFrame: false
         case .screenshots: item.screenshot
         case .favorites: item.favorite
         case .edited: Replacement.keepEdit.applies(to: item)

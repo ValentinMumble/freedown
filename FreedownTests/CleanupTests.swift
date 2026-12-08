@@ -100,4 +100,76 @@ struct CleanupTests {
         #expect(!inApp.cleanable)
         if case .moveToTrash = download.action {} else { Issue.record("a download should go to the Trash") }
     }
+
+    @Test func readsSimulatorRuntimes() {
+        let json = """
+            {"801B": {"deletable": true, "identifier": "801B", "runtimeIdentifier": "com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4",
+              "version": "27.2", "sizeBytes": 8338867041, "mountPath": "/Library/Developer/CoreSimulator/Volumes/iOS_24B91016s"},
+             "77AA": {"deletable": false, "identifier": "77AA", "runtimeIdentifier": "com.apple.CoreSimulator.SimRuntime.watchOS-11-0",
+              "version": "11.0", "sizeBytes": 4000}}
+            """
+        let runtimes = Cleanup.simulatorRuntimes(json: Data(json.utf8))
+        #expect(runtimes == [Cleanup.SimulatorRuntime(identifier: "801B", name: "iOS 27.2", size: 8_338_867_041, mount: "/Library/Developer/CoreSimulator/Volumes/iOS_24B91016s")])
+        #expect(Cleanup.simulatorRuntimes(json: Data("not json".utf8)).isEmpty)
+    }
+
+    /// The main worktree comes first and is left out
+    @Test func readsLinkedWorktrees() {
+        let porcelain = """
+            worktree /Users/me/dev/app
+            HEAD 783ec394
+            branch refs/heads/main
+
+            worktree /Users/me/dev/app-helm-1593
+            HEAD ddfe5a0e
+            branch refs/heads/HELM-1593-export
+
+            worktree /Users/me/dev/app-review
+            HEAD bed649ea
+            detached
+            locked
+
+            """
+        #expect(Cleanup.linkedWorktrees(porcelain: porcelain) == [
+            Cleanup.Worktree(path: "/Users/me/dev/app-helm-1593", head: "ddfe5a0e", branch: "HELM-1593-export", locked: false),
+            Cleanup.Worktree(path: "/Users/me/dev/app-review", head: "bed649ea", branch: nil, locked: true),
+        ])
+    }
+
+    @Test func readsGitHubRemotes() {
+        #expect(Cleanup.gitHubSlug("git@github.com:ValentinMumble/freedown.git\n") == "ValentinMumble/freedown")
+        #expect(Cleanup.gitHubSlug("https://github.com/akeneo/agentic-ziggy") == "akeneo/agentic-ziggy")
+        #expect(Cleanup.gitHubSlug("https://gitlab.com/someone/thing.git") == nil)
+    }
+
+    /// node_modules' own insides and hidden folders are not looked into
+    @Test func findsNodeModules() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "freedown-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        for folder in ["app/node_modules/left-pad/node_modules", "monorepo/packages/web/node_modules", ".hidden/node_modules", "app/src"] {
+            try FileManager.default.createDirectory(at: root.appending(path: folder), withIntermediateDirectories: true)
+        }
+        // The temporary folder is reached through /var, a link to /private/var
+        let base = root.resolvingSymlinksInPath().path + "/"
+        let found = Set(Cleanup.nodeModules(under: root).map { $0.resolvingSymlinksInPath().path.replacingOccurrences(of: base, with: "") })
+        #expect(found == ["app/node_modules", "monorepo/packages/web/node_modules"])
+    }
+
+    /// Installing packages touches node_modules, not the project: its own files tell when it was last worked on
+    @Test func aProjectsAgeLeavesNodeModulesOut() throws {
+        let project = FileManager.default.temporaryDirectory.appending(path: "freedown-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: project) }
+        try FileManager.default.createDirectory(at: project.appending(path: "node_modules"), withIntermediateDirectories: true)
+        let manifest = project.appending(path: "package.json")
+        try Data("{}".utf8).write(to: manifest)
+        let old = Date(timeIntervalSinceNow: -100 * 86_400)
+        try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: manifest.path)
+        let last = try #require(Cleanup.lastChange(project))
+        #expect(abs(last.timeIntervalSince(old)) < 2)
+    }
+
+    @Test func simulatorsAndProjectsDoNotFillAgain() {
+        #expect(!CleanupItem(id: "sim-801B", group: .simulators, name: "", detail: "", size: 1, action: .none).refills)
+        #expect(!CleanupItem(id: "modules-/x", group: .projects, name: "", detail: "", size: 1, action: .none).refills)
+    }
 }

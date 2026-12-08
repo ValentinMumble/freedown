@@ -239,7 +239,8 @@ struct ContentView: View {
                 case .shrinking: ShrinkView(selection: $selection, actions: actions)
                 case .files: FilesView()
                 case .cleanup: CleanupView()
-                case .largeFiles: CleanupView(largeFiles: true)
+                case .largeFiles: CleanupView(mode: .largeFiles)
+                case .unusedApps: CleanupView(mode: .apps)
                 case .halfFrame: HalfFrameView()
                 case .grid where current == .lifeless && library.analysis.lifeless == nil:
                     ProgressView(value: library.analysis.subjectsProgress) {
