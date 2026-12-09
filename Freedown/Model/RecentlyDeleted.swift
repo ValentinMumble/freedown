@@ -19,6 +19,14 @@ struct RecentlyDeleted {
     static let photosDatabase = FileManager.default.homeDirectoryForCurrentUser
         .appending(path: "Pictures/Photos Library.photoslibrary/database/Photos.sqlite")
 
+    /// Whether macOS lets this app read other apps' data: Photos' database is one of the places it guards
+    static var hasFullDiskAccess: Bool {
+        let descriptor = open(photosDatabase.path, O_RDONLY)
+        guard descriptor >= 0 else { return false }
+        close(descriptor)
+        return true
+    }
+
     static func read(_ database: URL = photosDatabase) -> Result<RecentlyDeleted, Failure> {
         // Without Full Disk Access macOS refuses even to open the file
         let descriptor = open(database.path, O_RDONLY)

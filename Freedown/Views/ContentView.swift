@@ -184,6 +184,8 @@ struct ContentView: View {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(60))
                 await library.refreshStorage()
+                // The disk pass runs apart, so the iCloud reading keeps its pace while it measures
+                Task { await library.measureDiskIfDue() }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -239,6 +241,7 @@ struct ContentView: View {
                 case .shrinking: ShrinkView(selection: $selection, actions: actions)
                 case .files: FilesView()
                 case .cleanup: CleanupView()
+                case .diskUsage: DiskUsageView()
                 case .largeFiles: CleanupView(mode: .largeFiles)
                 case .unusedApps: CleanupView(mode: .apps)
                 case .halfFrame: HalfFrameView()

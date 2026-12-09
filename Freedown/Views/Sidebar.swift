@@ -47,12 +47,20 @@ struct Sidebar: View {
             guard let items = library.cleanupItems else { return "" }
             return Format.bytes(items.filter { $0.cleanable && $0.group != .apps }.reduce(0) { $0 + $1.size })
         }
+        if entry == .diskUsage {
+            // What the measured places grew by in a week, once there is a measure that old
+            guard let current = library.diskHistory.last, let week = DiskUsage.baseline(library.diskHistory, since: .week),
+                current.date.timeIntervalSince(week.date) >= 6 * 86_400, let report = library.diskReport
+            else { return "" }
+            let change = report.roots.reduce(Int64(0)) { $0 + (current.sizes[$1.path] ?? 0) - (week.sizes[$1.path] ?? 0) }
+            return "\(change >= 0 ? "+" : "−")\(Format.bytes(abs(change))) this week"
+        }
         if entry == .unusedApps {
             guard let apps = library.cleanupItems?.filter({ $0.group == .apps }) else { return "" }
             return "\(apps.count.formatted()) · \(Format.bytes(apps.reduce(0) { $0 + $1.size }))"
         }
         if entry == .largeFiles {
-            guard library.largeFilesProgress == nil, let all = library.largeFiles else { return "" }
+            guard library.diskProgress == nil, let all = library.largeFiles else { return "" }
             let files = all.filter { $0.size >= Int64(largeFileMegabytes) << 20 }
             return "\(files.count.formatted()) · \(Format.bytes(files.reduce(0) { $0 + $1.size }))"
         }

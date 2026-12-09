@@ -45,7 +45,7 @@ struct CleanupView: View {
         }
         .task {
             if mode == .largeFiles {
-                if library.largeFiles == nil && library.largeFilesProgress == nil { await library.findLargeFiles() }
+                if library.largeFiles == nil && library.diskProgress == nil { await library.findLargeFiles() }
             } else if library.cleanupItems == nil {
                 await measure()
             }
@@ -194,7 +194,7 @@ struct CleanupView: View {
                 Text("\(Format.count(files.count, "file")), \(Format.bytes(files.reduce(0) { $0 + $1.size }))").font(.title3.weight(.semibold))
                 Text(library.disk.map { "\(Format.bytes($0.free)) free now" } ?? "").foregroundStyle(.secondary)
                 Spacer()
-                if let seen = library.largeFilesProgress {
+                if let seen = library.diskProgress {
                     ProgressView().controlSize(.small)
                     Text("\(seen.formatted()) items looked at").foregroundStyle(.secondary).monospacedDigit()
                 } else {
@@ -213,7 +213,7 @@ struct CleanupView: View {
             HStack(spacing: 4) {
                 Text("From \(Format.bytes(minimum))")
                 SettingsLink { Text("Change…") }.buttonStyle(.link)
-                if let searched = library.largeFilesMinimum, minimum < searched, library.largeFilesProgress == nil {
+                if let searched = library.largeFilesMinimum, minimum < searched, library.diskProgress == nil {
                     Text("The last search looked from \(Format.bytes(searched)): Look Again to find the files in between.")
                         .foregroundStyle(.orange)
                 }
@@ -230,7 +230,7 @@ struct CleanupView: View {
             }
         } else {
             ProgressView {
-                Text("Looking through your home folder… \((library.largeFilesProgress ?? 0).formatted()) items so far")
+                Text("Measuring every folder… \((library.diskProgress ?? 0).formatted()) items so far")
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

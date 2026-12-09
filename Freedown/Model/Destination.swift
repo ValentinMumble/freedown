@@ -2,11 +2,11 @@ import Foundation
 
 /// The entries of the sidebar: each one a view of the library with its own filter and explanation.
 enum Destination: String, CaseIterable, Identifiable, Hashable {
-    case cleanup, largeFiles, unusedApps, videos, photos, similar, accidental, live, lifeless, hiddenMotion, edited, rotated, jpeg, screenshots,
+    case cleanup, diskUsage, largeFiles, unusedApps, videos, photos, similar, accidental, live, lifeless, hiddenMotion, edited, rotated, jpeg, screenshots,
         shrinking, drive, film, halfFrame, favorites
 
     /// What the main area shows for a destination
-    enum Page { case grid, groups, shrinking, files, cleanup, largeFiles, unusedApps, halfFrame }
+    enum Page { case grid, groups, shrinking, files, cleanup, diskUsage, largeFiles, unusedApps, halfFrame }
 
     var id: String { rawValue }
 
@@ -17,7 +17,7 @@ enum Destination: String, CaseIterable, Identifiable, Hashable {
         case .videos, .photos: "Library"
         case .similar, .accidental, .live, .lifeless, .hiddenMotion, .edited, .rotated, .jpeg, .screenshots, .shrinking, .drive:
             "Free up space"
-        case .cleanup, .largeFiles, .unusedApps: "This Mac"
+        case .cleanup, .diskUsage, .largeFiles, .unusedApps: "This Mac"
         case .film, .halfFrame: "Film"
         case .favorites: "Browse"
         }
@@ -35,6 +35,7 @@ enum Destination: String, CaseIterable, Identifiable, Hashable {
         case .shrinking: .shrinking
         case .drive: .files
         case .cleanup: .cleanup
+        case .diskUsage: .diskUsage
         case .largeFiles: .largeFiles
         case .unusedApps: .unusedApps
         case .halfFrame: .halfFrame
@@ -52,6 +53,7 @@ enum Destination: String, CaseIterable, Identifiable, Hashable {
         case .shrinking: "Shrinking"
         case .drive: "iCloud Drive"
         case .cleanup: "Clean Up"
+        case .diskUsage: "Disk Usage"
         case .largeFiles: "Large Files"
         case .unusedApps: "Unused Apps"
         case .film: "Film Photos"
@@ -76,6 +78,7 @@ enum Destination: String, CaseIterable, Identifiable, Hashable {
         case .shrinking: "gearshape.2"
         case .drive: "icloud"
         case .cleanup: "internaldrive"
+        case .diskUsage: "chart.pie"
         case .largeFiles: "scalemass"
         case .unusedApps: "app.dashed"
         case .film: "film"
@@ -110,6 +113,8 @@ enum Destination: String, CaseIterable, Identifiable, Hashable {
             "Scans of half-frame film: the lab puts two shots side by side on one picture, with a dark strip between them. Check each cut, turn the halves you shot holding the camera sideways, then Split: each scan becomes two photos with its date, place, favorite and albums, and the scan goes to Recently Deleted."
         case .cleanup:
             "Disk space on this Mac: the Trash, Docker leftovers, caches that tools and apps fill again on their own, iOS simulators, and developer projects done with: git worktrees whose pull request is merged or closed, and the node_modules of projects untouched for \(Cleanup.unusedDays) days. Each size is measured on the disk, and measured again after cleaning. Nothing here touches your photos or iCloud."
+        case .diskUsage:
+            "Where the disk's space goes: the biggest folders and files in your home folder, the apps, Homebrew and the shared Library, one level at a time (click a folder to open it). Freedown measures once a day while it is open and keeps the sizes, so you see what grew. macOS and system data is the space used outside those places."
         case .unusedApps:
             "Apps not opened for \(Cleanup.unusedDays) days (Settings changes it), biggest first. Last use comes from Spotlight and from the app writing its own settings or data. Apps working in the background, through a helper or an extension, are left out, and so are uninstallers. Move to Trash keeps the app's settings in your Library; right-click an app to keep it for good."
         case .largeFiles:
@@ -146,7 +151,7 @@ enum Destination: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .videos: item.kind == .video
         case .photos: item.kind == .photo
-        case .similar, .shrinking, .drive, .cleanup, .largeFiles, .unusedApps, .halfFrame: false
+        case .similar, .shrinking, .drive, .cleanup, .diskUsage, .largeFiles, .unusedApps, .halfFrame: false
         case .screenshots: item.screenshot
         case .favorites: item.favorite
         case .edited: Replacement.keepEdit.applies(to: item)

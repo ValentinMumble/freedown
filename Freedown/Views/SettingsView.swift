@@ -51,9 +51,19 @@ private struct MacSettings: View {
     @Environment(Library.self) private var library
     @AppStorage(Settings.Key.unusedAppDays.rawValue) private var unusedDays = Cleanup.defaultUnusedDays
     @AppStorage(Settings.Key.largeFileMegabytes.rawValue) private var largeFileMegabytes = Cleanup.defaultLargeFileMegabytes
+    @AppStorage(Settings.Key.dailyDiskMeasure.rawValue) private var dailyDiskMeasure = true
 
     var body: some View {
         Form {
+            Section {
+                Toggle("Measure the disk once a day", isOn: $dailyDiskMeasure)
+            } header: {
+                Text("Disk Usage")
+            } footer: {
+                Footer(
+                    "On at first. While Freedown is open, it reads every folder of your home folder, the apps and the shared Library about once a day, slowly so it does not get in the way (a minute or two), and keeps the sizes of what is 100 MB or more to show what grew. The same pass finds Large Files' files."
+                )
+            }
             Section {
                 NumberSetting(title: "Apps count as unused after", value: $unusedDays, range: 7...730, step: 15, unit: "days")
                     .onChange(of: unusedDays) { library.rework(.cleanup) }

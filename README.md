@@ -38,6 +38,7 @@ Freedown counts every file iCloud stores for an item, so the sizes it shows add 
 | Screenshots | rarely worth keeping for long |
 | iCloud Drive | files in iCloud Drive and in apps' iCloud folders from 1 MB (set in Settings), biggest first, to move to the Trash or show in Finder |
 | Clean Up | the page it opens on (Settings can change that), under a bar of the Mac's used and free space: disk space on this Mac: the Trash, Docker leftovers, caches that tools and apps fill again, app update downloads, browser caches, iOS simulators, git worktrees whose pull request is merged or closed, and the node_modules of projects untouched for 60 days |
+| Disk Usage | where the disk's space goes: the biggest folders and files, one level at a time, and what grew since a day, a week or a month ago |
 | Unused Apps | apps not opened for 60 days, biggest first, to move to the Trash; right-click an app to keep it for good |
 | Large Files | files and apps in the home folder from 500 MB, biggest first, to move to the Trash or show in Finder; right-click one to skip it or its folder from then on |
 | Film Photos | scans from a lab or film scanner, found by the scanner in each file's details (Frontier, Noritsu and others) and by lab file names, plus what your film album holds; one click adds them to that album |
@@ -66,7 +67,7 @@ space rose as soon as items were deleted. So emptying Recently Deleted frees no 
 notifications, how long before an app counts as unused and which apps to keep, the smallest large file and
 what to skip, how close similar shots must be in time and look, how many photos Probably Accidental suggests,
 the smallest saving for a shrunk video or HEIC copy, the shrink preset and quality bars, the smallest iCloud
-Drive file, the film album's name, and the data Freedown keeps (its size, forgetting the analyses, clearing the saved-space history).
+Drive file, the film album's name, the daily disk measure, and the data Freedown keeps (its size, forgetting the analyses, clearing the saved-space history).
 A change that needs a new scan starts it a second after the last change.
 
 Drag photos onto another one to give them its date and time, a second after it. Changing dates: move a set so the earliest gets a date and the others keep their spacing, set an exact
@@ -176,8 +177,14 @@ libvmaf. Everything else works without it.
 - **Unused Apps**: an app counts as unused when neither Spotlight nor a write to its own data (settings, saved
   windows, its folders) shows use for 60 days, and apps with a program running in the background (Karabiner,
   extensions) are left out. Apps go to the Trash, through Finder when an administrator installed them.
-- **Large Files** looks through the home folder for files and apps of 500 MB or more (or the size set in Settings) the first time it opens
-  (about a minute), counting what the disk holds rather than the length a file claims (disk images are mostly
+- **Disk Usage** reads every folder of the home folder, the apps, Homebrew and the shared Library in one pass
+  (about a minute and a half), by what the disk holds. It keeps the folders and files of 20 MB or more to browse
+  (`disk-usage.json`), and a snapshot of what is 100 MB or more once a day for 60 days (`disk-history.json`).
+  "Grew since" lists the deepest places that grew by 500 MB or more, never counting a folder and what is inside
+  it twice. macOS and system data is the space used outside the places measured. Other apps' private folders
+  need Full Disk Access. While Freedown is open it measures about once a day (Settings can turn it off).
+- **Large Files** comes from the same pass: files and apps of 500 MB or more (or the size set in Settings) in the
+  home folder, counting what the disk holds rather than the length a file claims (disk images are mostly
   empty), and leaving out what Clean Up, iCloud Drive and Photos cover, node_modules, git data and other apps'
   containers. The list is kept (`large-files.json`): a launch only checks each file is still there, and Look
   Again searches anew. A bigger size set in Settings applies at once; a smaller one needs Look Again.
@@ -214,6 +221,7 @@ libvmaf. Everything else works without it.
 | `Freedown/Model/HalfFrame.swift` | finding and splitting half-frame scans |
 | `Freedown/Model/Film.swift` | finding film scans and filling the film album |
 | `Freedown/Model/Cleanup.swift`, `DevCleanup.swift`, `Finder.swift` | disk space on this Mac that can go (developer leftovers in their own file), and asking Finder to trash |
+| `Freedown/Model/DiskUsage.swift`, `Freedown/Views/DiskUsageView.swift` | the disk pass, its daily snapshots and what grew |
 | `Freedown/Model/Savings.swift` | the space Freedown freed and iCloud's free space, kept across launches |
 | `Freedown/Model/Settings.swift`, `Freedown/Views/SettingsView.swift` | the settings' names, the app's folders and the Settings window |
 | `Freedown/Model/DateChange.swift` | date changes and reading dates from file names |

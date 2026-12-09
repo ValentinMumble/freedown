@@ -23,6 +23,7 @@ enum Settings {
         case notifications = "Notifications"
         case lastDestination = "LastDestination"
         case filmAlbum = "FilmAlbum"
+        case dailyDiskMeasure = "DailyDiskMeasure"
     }
 
     /// The Open On choice that reopens the page used last

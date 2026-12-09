@@ -389,46 +389,14 @@ enum Cleanup {
         return Int64(megabytes > 0 ? megabytes : defaultLargeFileMegabytes) << 20
     }
 
-    /// Files and packages (an app, a game) of `minimum` or more in the home folder, biggest first. It reads every
-    /// folder, so it takes minutes: what other lines cover is skipped (the Trash, caches, iCloud Drive, the Photos
-    /// library), so are folders that only make copies (node_modules, git data, OrbStack's view of its machine)
-    /// and other apps' private containers, which macOS would ask about one by one, and the files and folders set to
-    /// be skipped. `progress` hears how many items were looked at.
-    nonisolated static func largeFiles(minimum: Int64, skipped: [String], progress: @escaping @Sendable (Int) -> Void) -> [LargeFile] {
-        let skippedPaths = Set(
+    /// Where Large Files does not look: what Clean Up and other pages cover (the Trash, caches, iCloud Drive, the
+    /// Photos library), OrbStack's view of its machine, other apps' private containers, and the files and folders
+    /// set to be skipped
+    static func largeFileSkips(_ skipped: [String]) -> Set<String> {
+        Set(
             [".Trash", "OrbStack", "Library/Caches", "Library/Containers", "Library/Group Containers", "Library/Mobile Documents",
              "Pictures/Photos Library.photoslibrary"].map { home.appending(path: $0).path }
         ).union(skipped)
-        let skippedNames: Set<String> = ["node_modules", ".git"]
-        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isPackageKey, .isRegularFileKey, .totalFileAllocatedSizeKey, .contentModificationDateKey, .volumeIdentifierKey]
-        let homeVolume = (try? home.resourceValues(forKeys: [.volumeIdentifierKey]))?.volumeIdentifier as? NSObject
-        guard let enumerator = FileManager.default.enumerator(
-            at: home, includingPropertiesForKeys: Array(keys), options: [.skipsPackageDescendants], errorHandler: { _, _ in true })
-        else { return [] }
-        var found: [(URL, Int64, Date?)] = []
-        var seen = 0
-        for case let url as URL in enumerator {
-            seen += 1
-            if seen % 5_000 == 0 { progress(seen) }
-            guard let values = try? url.resourceValues(forKeys: keys) else { continue }
-            if values.isDirectory == true {
-                // Another disk mounted inside the home folder holds nothing of this one
-                let otherVolume = homeVolume.map { !$0.isEqual(values.volumeIdentifier) } ?? false
-                if skippedNames.contains(url.lastPathComponent) || skippedPaths.contains(url.path) || otherVolume {
-                    enumerator.skipDescendants()
-                } else if values.isPackage == true {
-                    let size = allocated(url)
-                    if size >= minimum { found.append((url, size, values.contentModificationDate)) }
-                }
-                continue
-            }
-            // What the disk holds, not the length a file claims: disk images are mostly empty space
-            guard values.isRegularFile == true, !skippedPaths.contains(url.path), let size = values.totalFileAllocatedSize.map(Int64.init),
-                size >= minimum
-            else { continue }
-            found.append((url, size, values.contentModificationDate))
-        }
-        return found.sorted { $0.1 > $1.1 }.prefix(100).map { LargeFile(path: $0.0.path, size: $0.1, modified: $0.2) }
     }
 
     /// A line for a file the search found
