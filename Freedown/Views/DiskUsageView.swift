@@ -13,11 +13,14 @@ struct DiskUsageView: View {
             if let report = library.diskReport {
                 VStack(alignment: .leading, spacing: 10) {
                     overview(report).padding(.horizontal, 16)
+                    DiskFailureNote().padding(.horizontal, 16)
                     List {
                         growthSection
                         biggestSection(report)
                     }
                 }
+            } else if library.diskFailure != nil, library.diskProgress == nil {
+                DiskFailurePage()
             } else {
                 ProgressView {
                     Text("Measuring every folder… \((library.diskProgress ?? 0).formatted()) items so far")
@@ -237,5 +240,36 @@ struct DiskUsageView: View {
 
     private func short(_ path: String) -> String {
         path.replacingOccurrences(of: Cleanup.home.path, with: "~")
+    }
+}
+
+/// Says that the last disk pass failed, above what the one before it found. Disk Usage and Large Files share the pass.
+struct DiskFailureNote: View {
+    @Environment(Library.self) private var library
+
+    var body: some View {
+        if let failure = library.diskFailure, library.diskProgress == nil {
+            Label(
+                "macOS would not list \(failure.place) \(failure.date.formatted(.relative(presentation: .named))), so this is the measure before it.",
+                systemImage: "exclamationmark.triangle"
+            )
+            .font(.callout)
+            .foregroundStyle(.orange)
+        }
+    }
+}
+
+/// The same when there is no measure to show
+struct DiskFailurePage: View {
+    @Environment(Library.self) private var library
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("Nothing measured", systemImage: "exclamationmark.triangle")
+        } description: {
+            Text("macOS would not list \(library.diskFailure?.place ?? "the disk").")
+        } actions: {
+            Button("Measure Again") { Task { await library.scanDisk() } }
+        }
     }
 }

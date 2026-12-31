@@ -65,7 +65,7 @@ struct DiskUsageTests {
         try write("Thing.app/Contents/thing.bin", kilobytes: 200)
         try write("project/node_modules/x.bin", kilobytes: 400)
 
-        let pass = DiskUsage.measure(
+        let pass = try DiskUsage.measure(
             roots: [root], keep: 50 * 1024, largeRoot: root, largeMinimum: 150 * 1024, largeSkipped: [], containers: true, progress: { _ in })
         // macOS gives the temporary folder as /var or /private/var: compare what follows it
         func relative(_ path: String) -> String { path.components(separatedBy: root.lastPathComponent + "/").last ?? path }
@@ -80,5 +80,32 @@ struct DiskUsageTests {
         let large = Set(pass.largeFiles.map { relative($0.path) })
         #expect(large == ["big/a.bin", "Thing.app"])
         #expect((pass.report.roots.first?.size ?? 0) >= 1000 * 1024)
+    }
+
+    /// A place that can't be listed stops the pass, rather than count as 0; a folder further down does not
+    @Test func stopsOnAnUnreadablePlace() throws {
+        let manager = FileManager.default
+        let root = manager.temporaryDirectory.appending(path: "freedown-test-\(UUID().uuidString)").resolvingSymlinksInPath()
+        let locked = root.appending(path: "locked")
+        try manager.createDirectory(at: locked, withIntermediateDirectories: true)
+        try Data(repeating: 7, count: 100 * 1024).write(to: root.appending(path: "a.bin"))
+        try manager.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
+        defer {
+            try? manager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: locked.path)
+            try? manager.removeItem(at: root)
+        }
+        func measure(_ roots: [URL]) throws -> DiskUsage.Pass {
+            try DiskUsage.measure(roots: roots, largeRoot: root, largeMinimum: 1, largeSkipped: [], containers: true, progress: { _ in })
+        }
+        let failure = #expect(throws: DiskUsage.Unreadable.self) { try measure([root, locked]) }
+        #expect(failure?.path == locked.path)
+        #expect((try measure([root]).report.roots.first?.size ?? 0) >= 100 * 1024)
+    }
+
+    /// Passes saved with 0 for the home folder are left out; an older snapshot without it, or a real size, stays
+    @Test func leavesOutAPassWithoutTheHomeFolder() {
+        #expect(!DiskUsage.homeWasRead(0))
+        #expect(DiskUsage.homeWasRead(1))
+        #expect(DiskUsage.homeWasRead(nil))
     }
 }

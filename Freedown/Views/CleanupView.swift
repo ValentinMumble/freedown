@@ -221,6 +221,7 @@ struct CleanupView: View {
             .font(.callout)
             .foregroundStyle(.secondary)
             .padding(.horizontal, 16)
+            DiskFailureNote().padding(.horizontal, 16)
             if files.isEmpty {
                 ContentUnavailableView(
                     "No large file", systemImage: "scalemass",
@@ -228,6 +229,8 @@ struct CleanupView: View {
             } else {
                 list
             }
+        } else if library.diskFailure != nil, library.diskProgress == nil {
+            DiskFailurePage()
         } else {
             ProgressView {
                 Text("Measuring every folder… \((library.diskProgress ?? 0).formatted()) items so far")

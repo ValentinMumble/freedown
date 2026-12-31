@@ -22,7 +22,9 @@ enum DiskUsage {
         let containers: Bool
 
         private static let file = "disk-usage.json"
-        static func load() -> Report? { Settings.read(Report.self, from: file) }
+        static func load() -> Report? {
+            Settings.read(Report.self, from: file).flatMap { DiskUsage.homeWasRead($0.roots.first { $0.path == Cleanup.home.path }?.size) ? $0 : nil }
+        }
         func save() { Settings.write(self, to: Self.file, compact: true) }
     }
 
@@ -38,6 +40,19 @@ enum DiskUsage {
         let largeFiles: [LargeFile]
     }
 
+    /// One of the places could not be listed: the pass stops there, as its sizes would be wrong
+    struct Unreadable: Error {
+        let path: String
+        let reason: String
+    }
+
+    /// The last pass that failed: the one before it stays
+    struct Failure {
+        let date: Date
+        /// The place macOS would not list
+        let place: String
+    }
+
     static let keep: Int64 = 20 << 20
     static let snapshotMinimum: Int64 = 100 << 20
     static let maxSnapshots = 60
@@ -47,8 +62,14 @@ enum DiskUsage {
     // MARK: History
 
     private static let historyFile = "disk-history.json"
-    static func loadHistory() -> [Snapshot] { Settings.read([Snapshot].self, from: historyFile) ?? [] }
+    static func loadHistory() -> [Snapshot] {
+        (Settings.read([Snapshot].self, from: historyFile) ?? []).filter { homeWasRead($0.sizes[Cleanup.home.path]) }
+    }
     static func saveHistory(_ history: [Snapshot]) { Settings.write(history, to: historyFile, compact: true) }
+
+    /// A home folder is never empty. Before a pass stopped on a place it could not read, it saved 0 for it: such a pass
+    /// is left out. Another place can really hold nothing, like /usr/local.
+    static func homeWasRead(_ size: Int64?) -> Bool { size != 0 }
 
     /// Everything of 100 MB or more, folders and files: a growing disk image matters as much as a folder
     static func snapshot(of report: Report) -> Snapshot {
@@ -140,11 +161,12 @@ enum DiskUsage {
 
     /// Measures every folder under `roots`. Large files of `largeMinimum` or more are noted in `largeRoot` only,
     /// outside `largeSkipped` paths and folders named in `largeSkippedNames`. Without `containers`, other apps'
-    /// private folders are left out. `progress` hears how many items were looked at.
+    /// private folders are left out. `progress` hears how many items were looked at. Throws `Unreadable` when one of the
+    /// roots can't be listed; a folder further down that can't be counts as 0.
     nonisolated static func measure(
         roots: [URL], keep: Int64 = keep, largeRoot: URL = Cleanup.home, largeMinimum: Int64, largeSkipped: Set<String>,
         containers: Bool, progress: @escaping @Sendable (Int) -> Void
-    ) -> Pass {
+    ) throws -> Pass {
         let library = largeRoot.appending(path: "Library")
         let walker = Walker(
             keep: keep, largeMinimum: largeMinimum, largeSkipped: largeSkipped,
@@ -153,8 +175,12 @@ enum DiskUsage {
         var measured: [Entry] = []
         for root in roots {
             walker.volume = (try? root.resourceValues(forKeys: [.volumeIdentifierKey]))?.volumeIdentifier as? NSObject
-            let size = walker.measure(root, inPackage: false, largeAllowed: root.path == largeRoot.path)
-            measured.append(Entry(path: root.path, size: size, folder: true))
+            do {
+                let size = try walker.measure(root, inPackage: false, largeAllowed: root.path == largeRoot.path)
+                measured.append(Entry(path: root.path, size: size, folder: true))
+            } catch {
+                throw Unreadable(path: root.path, reason: "\(error)")
+            }
         }
         let report = Report(date: .now, roots: measured, entries: walker.entries, containers: containers)
         return Pass(report: report, largeFiles: Array(walker.large.sorted { $0.size > $1.size }.prefix(100)))
@@ -186,10 +212,9 @@ private final class Walker {
     }
 
     /// What the disk holds for the folder; its sub-folders and files of `keep` or more are noted on the way, except
-    /// inside a package, counted as one
-    func measure(_ folder: URL, inPackage: Bool, largeAllowed: Bool) -> Int64 {
-        guard let children = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: Self.keys, options: [])
-        else { return 0 }
+    /// inside a package, counted as one. Throws when the folder itself can't be listed.
+    func measure(_ folder: URL, inPackage: Bool, largeAllowed: Bool) throws -> Int64 {
+        let children = try list(folder)
         var total: Int64 = 0
         for child in children {
             seen += 1
@@ -202,7 +227,7 @@ private final class Walker {
                 if unreadable.contains(path) { continue }
                 let package = values.isPackage == true
                 let allowed = largeAllowed && !largeSkipped.contains(path) && !DiskUsage.largeSkippedNames.contains(child.lastPathComponent)
-                let size = measure(child, inPackage: inPackage || package, largeAllowed: allowed && !package)
+                let size = (try? measure(child, inPackage: inPackage || package, largeAllowed: allowed && !package)) ?? 0
                 total += size
                 guard !inPackage else { continue }
                 if size >= keep { entries.append(DiskUsage.Entry(path: path, size: size, folder: !package)) }
@@ -221,5 +246,14 @@ private final class Walker {
             }
         }
         return total
+    }
+
+    /// Asking for the details with the list is faster, but one item that does not answer, like a network disk mounted in
+    /// the folder, may fail it all: the names alone are asked for then
+    private func list(_ folder: URL) throws -> [URL] {
+        if let children = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: Self.keys, options: []) {
+            return children
+        }
+        return try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: [])
     }
 }

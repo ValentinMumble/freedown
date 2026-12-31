@@ -96,6 +96,9 @@ libvmaf. Everything else works without it.
 
 ## How it works, and why
 
+These are the choices behind each view and what was measured. What happens step by step, what can be undone and where
+to look when something is wrong is in [docs/how-it-works.md](docs/how-it-works.md).
+
 - **Sizes** come from each asset's resources (`PHAssetResource` and its `fileSize` key, which is not public
   API but the only way to know a size without downloading the file). Reading them costs a query per item,
   so they are kept on disk (`resources.json`) and a launch only asks Photos about new or changed items.

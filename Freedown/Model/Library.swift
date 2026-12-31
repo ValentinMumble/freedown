@@ -156,6 +156,8 @@ final class Library {
     private(set) var diskProgress: Int?
     /// The last disk pass, kept across launches (see DiskUsage)
     private(set) var diskReport = DiskUsage.Report.load()
+    /// Why the last pass gave nothing, until one succeeds: what is shown is then the pass before it
+    private(set) var diskFailure: DiskUsage.Failure?
     /// Each folder's measured entries, and every measured size by path
     private(set) var diskChildren: [String: [DiskUsage.Entry]] = [:]
     private(set) var diskSizes: [String: Int64] = [:]
@@ -168,7 +170,8 @@ final class Library {
 
     init() {
         // The last search, without the files gone or skipped since: a stat per file, no folder is read again
-        if let search = LargeFileSearch.load() {
+        // The search comes with the disk pass, so without a good one it is made again too
+        if diskReport != nil, let search = LargeFileSearch.load() {
             largeFiles = search.present.filter { !Cleanup.isInside($0.path, skippedPaths) }.map(Cleanup.item)
             largeFilesSearched = search.date
             largeFilesMinimum = search.minimum ?? 500 << 20
@@ -181,19 +184,34 @@ final class Library {
         await scanDisk()
     }
 
-    /// Measures every folder (see DiskUsage) and finds Large Files' files in the same pass: a minute or two
+    /// Measures every folder (see DiskUsage) and finds Large Files' files in the same pass: a minute or two. When a
+    /// place can't be read, the last pass, its files and the history stay as they are.
     func scanDisk() async {
         guard diskProgress == nil else { return }
         diskProgress = 0
         let minimum = Cleanup.largeFileSize
         let skips = Cleanup.largeFileSkips(skippedPaths)
         let containers = RecentlyDeleted.hasFullDiskAccess
-        let pass = await Task.detached(priority: .utility) {
-            DiskUsage.measure(roots: DiskUsage.roots, largeMinimum: minimum, largeSkipped: skips, containers: containers) { seen in
-                // A late count must not bring the pass back once it is over
-                Task { @MainActor in if self.diskProgress != nil { self.diskProgress = seen } }
+        let result = await Task.detached(priority: .utility) {
+            Result {
+                try DiskUsage.measure(roots: DiskUsage.roots, largeMinimum: minimum, largeSkipped: skips, containers: containers) { seen in
+                    // A late count must not bring the pass back once it is over
+                    Task { @MainActor in if self.diskProgress != nil { self.diskProgress = seen } }
+                }
             }
         }.value
+        let pass: DiskUsage.Pass
+        switch result {
+        case .success(let measured): pass = measured
+        case .failure(let error):
+            let unreadable = error as? DiskUsage.Unreadable
+            let place = unreadable.map { DiskUsage.rootName($0.path) } ?? "The disk"
+            log.error("Disk pass stopped, could not list \(place, privacy: .public): \(unreadable?.reason ?? "\(error)", privacy: .public)")
+            diskFailure = DiskUsage.Failure(date: .now, place: place)
+            diskProgress = nil
+            return
+        }
+        diskFailure = nil
         let search = LargeFileSearch(date: pass.report.date, minimum: minimum, files: pass.largeFiles)
         largeFiles = pass.largeFiles.map(Cleanup.item)
         largeFilesSearched = search.date
@@ -211,11 +229,13 @@ final class Library {
         }
     }
 
-    /// Once a day while the app is open, unless Settings turns it off: the history needs regular passes
+    /// Once a day while the app is open, unless Settings turns it off: the history needs regular passes. A pass that
+    /// failed is tried again an hour later.
     func measureDiskIfDue() async {
         let enabled = UserDefaults.standard.object(forKey: Settings.Key.dailyDiskMeasure.rawValue) as? Bool ?? true
         guard enabled, !FreedownApp.isTesting, diskProgress == nil,
-            Date.now.timeIntervalSince(diskReport?.date ?? .distantPast) > 20 * 3600
+            Date.now.timeIntervalSince(diskReport?.date ?? .distantPast) > 20 * 3600,
+            Date.now.timeIntervalSince(diskFailure?.date ?? .distantPast) > 3600
         else { return }
         await scanDisk()
     }
